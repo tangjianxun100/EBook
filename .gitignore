@@ -1,0 +1,32 @@
+# ===== Gradle / Android 构建产物 =====
+.gradle/
+build/
+.kotlin/
+.externalNativeBuild/
+.cxx/
+captures/
+.navigation/
+
+# ===== 本地环境配置（含本机 SDK 路径，切勿提交） =====
+local.properties
+
+# ===== IntelliJ / Android Studio =====
+*.iml
+.idea/
+
+# ===== 签名与密钥 =====
+*.jks
+*.keystore
+keystore.properties
+
+# ===== 日志与临时文件 =====
+*.log
+*.tmp
+
+# ===== 本地生成素材与 IDE 工具数据（已处理接入 res/，无需入库） =====
+/generated-images/
+/.codebuddy/
+
+# ===== 操作系统文件 =====
+.DS_Store
+Thumbs.db

@@ -1,0 +1,4 @@
+-keep class com.tangjx.ebook.data.** { *; }
+-keep class com.tangjx.ebook.source.** { *; }
+-dontwarn org.mozilla.javascript.**
+-dontwarn cn.wanghaomiao.**
