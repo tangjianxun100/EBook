@@ -32,7 +32,7 @@ data class Book(
     val lastReadChapter: Int = 0,
     val lastReadOffset: Int = 0,
     val lastReadAt: Long = 0L,
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = currentTimeMillis()
 )
 
 /** 书籍的单个章节；本地书用 startOffset/endOffset 指向正文区间，网络书用 url 与 content。 */

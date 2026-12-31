@@ -4,9 +4,9 @@ package com.tangjx.ebook
 import com.tangjx.ebook.data.model.Chapter
 import com.tangjx.ebook.reader.search.BookSearcher
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class BookSearcherTest {
 

@@ -4,9 +4,9 @@ package com.tangjx.ebook
 import com.tangjx.ebook.reader.paging.PageLayout
 import com.tangjx.ebook.reader.paging.PageSplitter
 import com.tangjx.ebook.reader.paging.TextMeasurer
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class PageSplitterTest {
 

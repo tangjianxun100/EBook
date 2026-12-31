@@ -2,10 +2,10 @@
 package com.tangjx.ebook
 
 import com.tangjx.ebook.source.BookSourceParser
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class BookSourceParserTest {
 

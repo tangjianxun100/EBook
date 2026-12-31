@@ -5,18 +5,8 @@
  */
 package com.tangjx.ebook.source
 
-import org.jsoup.Jsoup
-import org.jsoup.parser.Parser
-
 /** 正文后处理器，统一输出适合分页阅读的纯文本。 */
 object ContentSanitizer {
-
-    /** 整体移除的干扰节点：脚本样式、弹窗与常见的提示/广告容器（含顶点小说的 #center_tip）。 */
-    private val NOISE_SELECTOR = listOf(
-        "script", "style", "iframe", "noscript", "form", "object", "embed",
-        "#center_tip", ".center_tip", "#center_tip2", "#book_tip", "#content_tip",
-        "#ad", ".ad", ".advert", ".banner"
-    ).joinToString(",")
 
     /** 匹配任意 HTML 标签，用于判断内容是否为 HTML 片段。 */
     private val HTML_TAG = Regex("</?[a-zA-Z][^>]*>")
@@ -33,14 +23,11 @@ object ContentSanitizer {
     fun sanitize(raw: String): String {
         if (raw.isBlank()) return ""
         if (!HTML_TAG.containsMatchIn(raw)) return normalizeWhitespace(raw)
-        val doc = Jsoup.parseBodyFragment(raw)
-        doc.outputSettings().prettyPrint(false)
-        doc.select(NOISE_SELECTOR).remove()
-        val plain = doc.body().html()
+        val plain = stripNoiseNodes(raw)
             .replace(BR_TAG, "\n")
             .replace(BLOCK_CLOSE, "\n")
             .replace(HTML_TAG, "")
-            .let { Parser.unescapeEntities(it, false) }
+            .let { unescapeHtml(it) }
         return normalizeWhitespace(plain)
     }
 
@@ -52,3 +39,9 @@ object ContentSanitizer {
         .replace(Regex("\n{3,}"), "\n\n")
         .trim()
 }
+
+/** 从 HTML 片段中移除脚本/广告/提示等干扰节点，返回剩余正文 HTML。 */
+expect fun stripNoiseNodes(html: String): String
+
+/** 反转义 HTML 实体（如 &nbsp;、&amp;、&lt;）。 */
+expect fun unescapeHtml(text: String): String

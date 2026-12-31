@@ -2,9 +2,9 @@
 package com.tangjx.ebook
 
 import com.tangjx.ebook.data.local.TxtChapterParser
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class TxtChapterParserTest {
 
@@ -73,8 +73,8 @@ class TxtChapterParserTest {
             val start = slice.startOffset.coerceIn(0, text.length)
             val end = slice.endOffset.coerceIn(start, text.length)
             val chapterContent = text.substring(start, end)
-            assertTrue("每章正文不应为空：${slice.title}", chapterContent.isNotBlank())
-            assertTrue("每章正文应包含章节标题：${slice.title}", chapterContent.contains(slice.title))
+            assertTrue(chapterContent.isNotBlank(), "每章正文不应为空：${slice.title}")
+            assertTrue(chapterContent.contains(slice.title), "每章正文应包含章节标题：${slice.title}")
             rebuilt.append(chapterContent)
         }
         assertEquals(text, rebuilt.toString())

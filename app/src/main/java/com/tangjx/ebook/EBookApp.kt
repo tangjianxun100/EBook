@@ -7,6 +7,7 @@ package com.tangjx.ebook
 import android.app.Application
 import com.tangjx.ebook.data.db.DatabaseHelper
 import com.tangjx.ebook.data.repository.BookRepository
+import com.tangjx.ebook.data.settings.AndroidSettingsBackend
 import com.tangjx.ebook.data.settings.ReaderSettingsStore
 
 /** 自定义 Application，持有应用级共享组件。 */
@@ -26,7 +27,7 @@ class EBookApp : Application() {
         super.onCreate()
         database = DatabaseHelper(this)
         repository = BookRepository(database, this)
-        settingsStore = ReaderSettingsStore(this)
+        settingsStore = ReaderSettingsStore(AndroidSettingsBackend(this))
     }
 
     companion object {

@@ -4,7 +4,9 @@
  */
 package com.tangjx.ebook.source
 
-import android.util.Log
+import com.tangjx.ebook.util.logDebug
+import com.tangjx.ebook.util.logError
+import com.tangjx.ebook.util.logWarn
 import com.tangjx.ebook.data.model.BookSource
 import com.tangjx.ebook.data.model.NetworkBookInfo
 import kotlinx.coroutines.Dispatchers
@@ -37,13 +39,13 @@ class NetworkBookService(val client: NetworkClient = NetworkClient()) {
             val urlCtx = RuleContext(baseUrl = source.url, keyword = keyword, jsLib = source.jsLib)
             val urls = RuleEvaluator.resolveSearchUrls(source.searchUrl, keyword, page, urlCtx)
             val rule = source.ruleSearch
-            Log.d(TAG, "书源[${source.name}]搜索规则：name=[${rule.name}] bookUrl=[${rule.bookUrl}] author=[${rule.author}]")
+            logDebug(TAG, "书源[${source.name}]搜索规则：name=[${rule.name}] bookUrl=[${rule.bookUrl}] author=[${rule.author}]")
             val result = mutableListOf<NetworkBookInfo>()
             // 收集请求与规则异常：无结果且存在异常时抛出，避免被误判为「正常无匹配」
             val failures = urlCtx.errors.toMutableList()
             if (urls.isEmpty()) {
                 val detail = failures.joinToString("；").ifBlank { "searchUrl=${source.searchUrl}" }
-                Log.w(TAG, "书源[${source.name}]未生成有效搜索地址：$detail")
+                logWarn(TAG, "书源[${source.name}]未生成有效搜索地址：$detail")
                 throw IllegalStateException("未生成有效搜索地址：$detail")
             }
             if (rule.bookList.isBlank()) {
@@ -54,12 +56,12 @@ class NetworkBookService(val client: NetworkClient = NetworkClient()) {
                     client.fetch(url, source.headers)
                 } catch (e: Exception) {
                     failures += "请求 $url 失败：${e.message}"
-                    Log.w(TAG, "书源[${source.name}]搜索请求失败：$url", e)
+                    logWarn(TAG, "书源[${source.name}]搜索请求失败：$url", e)
                     continue
                 }
                 if (response.code >= 400) {
                     failures += "请求 $url 返回 HTTP ${response.code}"
-                    Log.w(TAG, "书源[${source.name}]搜索返回 HTTP ${response.code}：$url")
+                    logWarn(TAG, "书源[${source.name}]搜索返回 HTTP ${response.code}：$url")
                     continue
                 }
                 val ctx = RuleContext(
@@ -67,7 +69,7 @@ class NetworkBookService(val client: NetworkClient = NetworkClient()) {
                     keyword = keyword, jsLib = source.jsLib
                 )
                 val nodes = RuleEvaluator.selectNodes(response.body, rule.bookList, ctx)
-                Log.d(TAG, "书源[${source.name}]搜索 $url -> 响应 ${response.body.length} 字符，bookList[${rule.bookList}] 命中 ${nodes.size} 项")
+                logDebug(TAG, "书源[${source.name}]搜索 $url -> 响应 ${response.body.length} 字符，bookList[${rule.bookList}] 命中 ${nodes.size} 项")
                 nodes.forEach { node ->
                     val name = RuleEvaluator.evaluate(node, rule.name, ctx)
                     val bookUrl = RuleEvaluator.resolveUrl(
@@ -76,7 +78,7 @@ class NetworkBookService(val client: NetworkClient = NetworkClient()) {
                     )
                     // 书名与详情链接均有效才作为一条搜索结果
                     if (name.isBlank() || bookUrl.isBlank()) {
-                        Log.d(TAG, "书源[${source.name}]丢弃结果：name=$name, bookUrl=$bookUrl, 规则错误=${ctx.errors.take(2)}")
+                        logDebug(TAG, "书源[${source.name}]丢弃结果：name=$name, bookUrl=$bookUrl, 规则错误=${ctx.errors.take(2)}")
                         return@forEach
                     }
                     result.add(
@@ -117,7 +119,7 @@ class NetworkBookService(val client: NetworkClient = NetworkClient()) {
                     runCatching { search(source, keyword) }.fold(
                         onSuccess = { SearchOutcome(books = it) },
                         onFailure = { error ->
-                            Log.e(TAG, "书源[${source.name}]搜索异常", error)
+                            logError(TAG, "书源[${source.name}]搜索异常", error)
                             SearchOutcome(
                                 failedSources = listOf(source.name),
                                 errors = listOf("${source.name}：${error.message ?: error.javaClass.simpleName}")
@@ -159,7 +161,7 @@ class NetworkBookService(val client: NetworkClient = NetworkClient()) {
     suspend fun fetchToc(source: BookSource, bookUrl: String, tocUrl: String): List<ChapterLite> =
         withContext(Dispatchers.IO) {
             val rule = source.ruleToc
-            Log.d(TAG, "书源[${source.name}]目录规则：chapterList=[${rule.chapterList}] chapterName=[${rule.chapterName}] chapterUrl=[${rule.chapterUrl}] nextTocUrl=[${rule.nextTocUrl}] tocUrl=[$tocUrl]")
+            logDebug(TAG, "书源[${source.name}]目录规则：chapterList=[${rule.chapterList}] chapterName=[${rule.chapterName}] chapterUrl=[${rule.chapterUrl}] nextTocUrl=[${rule.nextTocUrl}] tocUrl=[$tocUrl]")
             if (rule.chapterList.isBlank()) return@withContext emptyList()
             // tocUrl 求值失败时回退到详情页地址（多数顶点小说书源详情页即目录页）
             var currentUrl = RuleEvaluator.resolveUrl(tocUrl, source.url)
@@ -173,7 +175,7 @@ class NetworkBookService(val client: NetworkClient = NetworkClient()) {
                 val response = try {
                     client.fetch(currentUrl, source.headers)
                 } catch (e: Exception) {
-                    Log.w(TAG, "书源[${source.name}]目录请求失败：$currentUrl", e)
+                    logWarn(TAG, "书源[${source.name}]目录请求失败：$currentUrl", e)
                     return@repeat
                 }
                 val ctx = RuleContext(
@@ -214,7 +216,7 @@ class NetworkBookService(val client: NetworkClient = NetworkClient()) {
                 val response = try {
                     client.fetch(currentUrl, source.headers)
                 } catch (e: Exception) {
-                    Log.w(TAG, "书源[${source.name}]正文请求失败：$currentUrl", e)
+                    logWarn(TAG, "书源[${source.name}]正文请求失败：$currentUrl", e)
                     return@repeat
                 }
                 val ctx = RuleContext(

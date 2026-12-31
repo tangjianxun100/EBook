@@ -2,9 +2,9 @@
 package com.tangjx.ebook
 
 import com.tangjx.ebook.source.ContentSanitizer
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 class ContentSanitizerTest {
 
