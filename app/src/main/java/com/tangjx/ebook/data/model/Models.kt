@@ -94,6 +94,7 @@ data class BookSource(
     val ruleBookInfo: BookInfoRule = BookInfoRule(),
     val ruleToc: TocRule = TocRule(),
     val ruleContent: ContentRule = ContentRule(),
+    val jsLib: String = "",
     val rawJson: String = "",
     val order: Int = 0
 )

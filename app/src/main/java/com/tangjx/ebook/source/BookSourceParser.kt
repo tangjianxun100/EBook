@@ -78,6 +78,7 @@ object BookSourceParser {
                 content = optRule(content, "content"),
                 nextContentUrl = optRule(content, "nextContentUrl")
             ),
+            jsLib = optJsLib(json.opt("jsLib")),
             rawJson = raw
         )
     }
@@ -89,6 +90,13 @@ object BookSourceParser {
             is JSONArray -> (0 until value.length()).joinToString("||") { value.optString(it) }
             else -> ""
         }
+    }
+
+    /** jsLib 可能是单个脚本字符串或脚本数组，数组按换行拼接为一段脚本库。 */
+    private fun optJsLib(value: Any?): String = when (value) {
+        is String -> value
+        is JSONArray -> (0 until value.length()).joinToString("\n") { value.optString(it) }
+        else -> ""
     }
 
     /** 请求头可能是 JSON 对象或 JSON 字符串，统一还原为键值对映射。 */

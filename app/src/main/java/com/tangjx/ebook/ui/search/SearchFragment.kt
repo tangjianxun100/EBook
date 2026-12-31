@@ -108,11 +108,19 @@ class SearchFragment : Fragment() {
         binding.emptyViewText.text = "正在搜索…"
         binding.emptyView.visibility = View.VISIBLE
         viewLifecycleOwner.lifecycleScope.launch {
-            results = network.searchAll(enabled, keyword)
+            val outcome = network.searchAll(enabled, keyword)
+            results = outcome.books
+            if (context == null) return@launch
             binding.swipeRefresh.isRefreshing = false
             renderResults()
             if (results.isEmpty()) {
-                binding.emptyViewText.text = "未找到相关书籍，试试更换书源或关键词"
+                // 区分「网络/规则失败」与「正常但无匹配」，避免一律提示更换关键词
+                binding.emptyViewText.text = if (outcome.hasFailure) {
+                    val sample = outcome.errors.take(2).joinToString("；")
+                    "搜索失败（${outcome.failedSources.size} 个书源异常）：$sample"
+                } else {
+                    "未找到相关书籍，试试更换书源或关键词"
+                }
             }
         }
     }

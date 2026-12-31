@@ -14,6 +14,7 @@ import com.tangjx.ebook.data.model.ContentRule
 import com.tangjx.ebook.data.model.Chapter
 import com.tangjx.ebook.data.model.SearchRule
 import com.tangjx.ebook.data.model.TocRule
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** 书籍/章节/书源的数据库访问层，所有写操作均通过可写数据库连接执行。 */
@@ -224,8 +225,19 @@ class BookDao(private val dbHelper: DatabaseHelper) {
     /** 将 Cursor 当前结果集逐行映射为书源列表，并还原 JSON 形式的各规则字段。 */
     private fun Cursor.mapSources(): List<BookSource> = buildList {
         while (moveToNext()) {
+            val raw = getString(getColumnIndexOrThrow("raw_json")).orEmpty()
+            // jsLib 直接由原始书源 JSON 还原，避免修改数据库表结构
+            val jsLib = runCatching {
+                val obj = JSONObject(raw)
+                when (val value = obj.opt("jsLib")) {
+                    is String -> value
+                    is JSONArray -> (0 until value.length()).joinToString("\n") { value.optString(it) }
+                    else -> ""
+                }
+            }.getOrDefault("")
             add(
                 BookSource(
+                    jsLib = jsLib,
                     id = getLong(getColumnIndexOrThrow("id")),
                     name = getString(getColumnIndexOrThrow("name")).orEmpty(),
                     url = getString(getColumnIndexOrThrow("url")).orEmpty(),
@@ -266,7 +278,7 @@ class BookDao(private val dbHelper: DatabaseHelper) {
                             nextContentUrl = it.optString("nextContentUrl")
                         )
                     },
-                    rawJson = getString(getColumnIndexOrThrow("raw_json")).orEmpty(),
+                    rawJson = raw,
                     order = getInt(getColumnIndexOrThrow("sort_order"))
                 )
             )

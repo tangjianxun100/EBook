@@ -23,7 +23,10 @@ class OfflineCacheManager(
      */
     suspend fun loadContent(book: Book, chapter: Chapter): String = withContext(Dispatchers.IO) {
         if (book.origin == BookOrigin.LOCAL) return@withContext repository.loadChapterText(book, chapter)
-        if (chapter.cached && !chapter.content.isNullOrBlank()) return@withContext chapter.content.orEmpty()
+        // 已缓存正文可能来自净化前的旧版本，读取时再净化一次以自愈历史脏数据
+        if (chapter.cached && !chapter.content.isNullOrBlank()) {
+            return@withContext ContentSanitizer.sanitize(chapter.content.orEmpty())
+        }
         val source = repository.getAllSources().firstOrNull { it.url == book.sourceUrl }
             ?: return@withContext ""
         val content = network.fetchContent(source, chapter.url)
