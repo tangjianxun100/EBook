@@ -31,6 +31,8 @@ class BookshelfFragment : Fragment() {
     private lateinit var adapter: BookAdapter
     private var allBooks: List<Book> = emptyList()
     private var filter: Int = 0
+    /** 当前打开的删除确认弹窗，需在视图销毁时关闭。 */
+    private var confirmDialog: AlertDialog? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -83,9 +85,11 @@ class BookshelfFragment : Fragment() {
 
     /** 从仓库异步加载全部书籍并刷新当前分类视图，可由外部（如导入完成）主动调用。 */
     fun loadBooks() {
-        val repository = EBookApp.from(requireActivity().application).repository
-        lifecycleScope.launch {
+        val app = activity?.application ?: return
+        val repository = EBookApp.from(app).repository
+        viewLifecycleOwner.lifecycleScope.launch {
             allBooks = repository.getAllBooks()
+            if (context == null) return@launch
             render()
         }
     }
@@ -103,22 +107,31 @@ class BookshelfFragment : Fragment() {
 
     /** 弹窗确认后从书架及数据库移除书籍（级联删除章节）。 */
     private fun confirmDelete(book: Book) {
-        AlertDialog.Builder(requireContext())
+        val ctx = context ?: return
+        confirmDialog?.dismiss()
+        val dialog = AlertDialog.Builder(ctx)
             .setTitle("移除书籍")
             .setMessage("确定从书架移除《${book.name}》？")
             .setNegativeButton(R.string.action_cancel, null)
             .setPositiveButton(R.string.action_delete) { _, _ ->
-                val repository = EBookApp.from(requireActivity().application).repository
-                lifecycleScope.launch {
+                val app = activity?.application ?: return@setPositiveButton
+                val repository = EBookApp.from(app).repository
+                viewLifecycleOwner.lifecycleScope.launch {
                     repository.deleteBook(book.id)
                     loadBooks()
-                    requireContext().toast("已移除")
+                    context?.toast("已移除")
                 }
             }
-            .show()
+            .create()
+        confirmDialog = dialog
+        dialog.setOnDismissListener { if (confirmDialog === dialog) confirmDialog = null }
+        dialog.show()
     }
 
     override fun onDestroyView() {
+        // 视图销毁时关闭弹窗，防止 Dialog 的 Window 持有 Activity 造成泄漏
+        confirmDialog?.dismiss()
+        confirmDialog = null
         super.onDestroyView()
         _binding = null
     }

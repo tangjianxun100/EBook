@@ -35,13 +35,16 @@ class SourceFragment : Fragment() {
     private lateinit var adapter: SourceAdapter
     private val network = NetworkBookService()
     private var sources: List<BookSource> = emptyList()
+    /** 当前打开的弹窗，需在视图销毁时关闭以避免 Window 泄漏。 */
+    private var activeDialog: android.app.Dialog? = null
 
     /** 从本地文件读取书源 JSON 文本后导入。 */
     private val pickSourceFile = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
+        val ctx = context ?: return@registerForActivityResult
         if (uri != null) {
-            val text = requireContext().contentResolver.openInputStream(uri)?.use {
+            val text = ctx.contentResolver.openInputStream(uri)?.use {
                 it.readBytes().toString(Charsets.UTF_8)
             }.orEmpty()
             importJson(text)
@@ -62,7 +65,7 @@ class SourceFragment : Fragment() {
         adapter = SourceAdapter(
             onToggle = { source, enabled ->
                 val repository = EBookApp.from(requireActivity().application).repository
-                lifecycleScope.launch {
+                viewLifecycleOwner.lifecycleScope.launch {
                     repository.setSourceEnabled(source.id, enabled)
                     loadSources()
                 }
@@ -84,7 +87,7 @@ class SourceFragment : Fragment() {
     /** 从仓库加载全部书源并刷新列表。 */
     private fun loadSources() {
         val repository = EBookApp.from(requireActivity().application).repository
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             sources = repository.getAllSources()
             adapter.submitList(sources)
             binding.emptyView.visibility = if (sources.isEmpty()) View.VISIBLE else View.GONE
@@ -93,21 +96,26 @@ class SourceFragment : Fragment() {
 
     /** 弹出导入面板，支持粘贴 JSON、从文件导入或拉取订阅 URL。 */
     private fun showImportDialog() {
-        val dialog = BottomSheetDialog(requireContext())
+        val ctx = context ?: return
+        activeDialog?.dismiss()
+        val dialog = BottomSheetDialog(ctx)
+        activeDialog = dialog
         val b = DialogImportSourceBinding.inflate(layoutInflater)
         dialog.setContentView(b.root)
+        dialog.setOnDismissListener { if (activeDialog === dialog) activeDialog = null }
         b.btnPickFile.setOnClickListener { pickSourceFile.launch(arrayOf("*/*")) }
         b.btnImportUrl.setOnClickListener {
             val url = b.editSourceJson.text.toString().trim()
             if (!url.startsWith("http")) {
-                requireContext().toast("请在输入框填写书源订阅地址")
+                context?.toast("请在输入框填写书源订阅地址")
                 return@setOnClickListener
             }
             b.btnImportUrl.isEnabled = false
-            lifecycleScope.launch {
+            viewLifecycleOwner.lifecycleScope.launch {
                 val content = runCatching { network.client.fetch(url).body }.getOrNull()
+                if (context == null) return@launch
                 b.btnImportUrl.isEnabled = true
-                if (content.isNullOrBlank()) requireContext().toast("获取订阅失败")
+                if (content.isNullOrBlank()) context?.toast("获取订阅失败")
                 else importJson(content, dialog)
             }
         }
@@ -121,48 +129,58 @@ class SourceFragment : Fragment() {
     private fun importJson(text: String, dialog: BottomSheetDialog? = null) {
         val parsed = BookSourceParser.parse(text)
         if (parsed.isEmpty()) {
-            requireContext().toast("未能解析书源，请检查 JSON 格式")
+            context?.toast("未能解析书源，请检查 JSON 格式")
             return
         }
-        val repository = EBookApp.from(requireActivity().application).repository
-        lifecycleScope.launch {
+        val app = activity?.application ?: return
+        val repository = EBookApp.from(app).repository
+        viewLifecycleOwner.lifecycleScope.launch {
             val existingUrls = repository.getAllSources().map { it.url }.toSet()
             val newOnes = parsed.filter { it.url !in existingUrls }
                 .mapIndexed { idx, source -> source.copy(order = sources.size + idx) }
             newOnes.forEach { repository.saveSource(it) }
             dialog?.dismiss()
-            requireContext().toast("导入成功 ${newOnes.size} 个书源${if (newOnes.size < parsed.size) "，跳过 ${parsed.size - newOnes.size} 个重复" else ""}")
+            context?.toast("导入成功 ${newOnes.size} 个书源${if (newOnes.size < parsed.size) "，跳过 ${parsed.size - newOnes.size} 个重复" else ""}")
             loadSources()
         }
     }
 
     /** 以关键字「测试」发起一次搜索，用返回结果数验证书源规则是否可用。 */
     private fun testSource(source: BookSource) {
-        requireContext().toast("正在测试 ${source.name} …")
-        lifecycleScope.launch {
+        context?.toast("正在测试 ${source.name} …")
+        viewLifecycleOwner.lifecycleScope.launch {
             val hits = runCatching { network.search(source, "测试") }.getOrDefault(emptyList())
             val status = if (source.searchUrl.isBlank()) "未配置搜索地址" else "测试返回 ${hits.size} 条结果"
-            requireContext().toast("${source.name}：$status")
+            context?.toast("${source.name}：$status")
         }
     }
 
     /** 弹窗确认后删除书源。 */
     private fun confirmDelete(source: BookSource) {
-        AlertDialog.Builder(requireContext())
+        val ctx = context ?: return
+        activeDialog?.dismiss()
+        val dialog = AlertDialog.Builder(ctx)
             .setTitle("删除书源")
             .setMessage("确定删除「${source.name}」？")
             .setNegativeButton(R.string.action_cancel, null)
             .setPositiveButton(R.string.action_delete) { _, _ ->
-                val repository = EBookApp.from(requireActivity().application).repository
-                lifecycleScope.launch {
+                val app = activity?.application ?: return@setPositiveButton
+                val repository = EBookApp.from(app).repository
+                viewLifecycleOwner.lifecycleScope.launch {
                     repository.deleteSource(source.id)
                     loadSources()
                 }
             }
-            .show()
+            .create()
+        activeDialog = dialog
+        dialog.setOnDismissListener { if (activeDialog === dialog) activeDialog = null }
+        dialog.show()
     }
 
     override fun onDestroyView() {
+        // 视图销毁时关闭弹窗，防止 Dialog 的 Window 持有 Activity 造成泄漏
+        activeDialog?.dismiss()
+        activeDialog = null
         super.onDestroyView()
         _binding = null
     }

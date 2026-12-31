@@ -37,6 +37,8 @@ import com.tangjx.ebook.reader.paging.ReaderPage
 import com.tangjx.ebook.reader.search.BookSearcher
 import com.tangjx.ebook.source.OfflineCacheManager
 import com.tangjx.ebook.ui.common.toast
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -72,6 +74,8 @@ class ReaderActivity : AppCompatActivity() {
 
     private lateinit var chapterAdapter: ChapterAdapter
     private lateinit var hitAdapter: HitAdapter
+    /** 跨章搜索跳转的延迟高亮任务，便于重新跳转时取消旧任务。 */
+    private var pendingHighlightJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -375,11 +379,14 @@ class ReaderActivity : AppCompatActivity() {
         hidePanels()
         if (hit.chapterIndex != currentChapterIndex) {
             loadChapter(hit.chapterIndex, hit.start)
-            binding.pageView.postDelayed({
+            // 使用 lifecycleScope 延迟，Activity 销毁时自动取消，避免 postDelayed 持有 Activity
+            pendingHighlightJob?.cancel()
+            pendingHighlightJob = lifecycleScope.launch {
+                delay(150)
                 highlightRange = hit.start until hit.end
                 currentPageIndex = PageSplitter.findPageIndex(pages, hit.start)
                 renderPage(saveProgress = true)
-            }, 150)
+            }
         } else {
             currentPageIndex = PageSplitter.findPageIndex(pages, hit.start)
             highlightRange = hit.start until hit.end

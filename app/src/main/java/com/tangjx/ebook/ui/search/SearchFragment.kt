@@ -39,6 +39,8 @@ class SearchFragment : Fragment() {
     private var results: List<NetworkBookInfo> = emptyList()
     private var activeSourceId: Long = 0L
     private var keyword: String = ""
+    /** 当前展示的书籍详情弹窗，需在视图销毁时关闭以避免 Window 泄漏。 */
+    private var detailDialog: BottomSheetDialog? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -80,7 +82,7 @@ class SearchFragment : Fragment() {
     /** 重新读取书源列表并更新书源筛选芯片。 */
     private fun loadSources() {
         val repository = EBookApp.from(requireActivity().application).repository
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             sources = repository.getAllSources()
             chipAdapter.submitList(sources.filter { it.enabled }, activeSourceId)
             if (results.isEmpty()) {
@@ -105,7 +107,7 @@ class SearchFragment : Fragment() {
         binding.swipeRefresh.isRefreshing = true
         binding.emptyViewText.text = "正在搜索…"
         binding.emptyView.visibility = View.VISIBLE
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             results = network.searchAll(enabled, keyword)
             binding.swipeRefresh.isRefreshing = false
             renderResults()
@@ -124,18 +126,25 @@ class SearchFragment : Fragment() {
 
     /** 展示书籍详情底部面板，异步补全简介与目录预览并提供「加入书架」操作。 */
     private fun showDetail(info: NetworkBookInfo) {
-        val dialog = BottomSheetDialog(requireContext())
+        val ctx = context ?: return
+        // 关闭上一个详情弹窗，避免快速点击多个结果时叠加多个 Window
+        detailDialog?.dismiss()
+        val dialog = BottomSheetDialog(ctx)
+        detailDialog = dialog
         val sheetBinding = DialogBookDetailBinding.inflate(layoutInflater)
         dialog.setContentView(sheetBinding.root)
+        dialog.setOnDismissListener { if (detailDialog === dialog) detailDialog = null }
         sheetBinding.textTitle.text = info.name
         sheetBinding.textAuthor.text = if (info.author.isBlank()) "作者未知" else "作者：${info.author}"
         sheetBinding.textIntro.text = info.intro.ifBlank { "暂无简介" }
         sheetBinding.textTocPreview.text = "正在获取目录…"
 
         val source = sources.firstOrNull { it.id == info.sourceId }
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             val detail = if (source != null) runCatching { network.fetchBookDetail(source, info) }.getOrDefault(info)
             else info
+            // 视图可能在网络请求期间销毁，用 context 判空避免访问已解绑的 binding
+            if (context == null) return@launch
             sheetBinding.textTitle.text = detail.name
             sheetBinding.textAuthor.text = if (detail.author.isBlank()) "作者未知" else "作者：${detail.author}"
             sheetBinding.textIntro.text = detail.intro.ifBlank { "暂无简介" }
@@ -151,19 +160,20 @@ class SearchFragment : Fragment() {
 
             sheetBinding.btnAddShelf.setOnClickListener {
                 if (source == null) {
-                    requireContext().toast("未找到对应书源")
+                    context?.toast("未找到对应书源")
                     return@setOnClickListener
                 }
                 sheetBinding.btnAddShelf.isEnabled = false
                 sheetBinding.btnAddShelf.text = "正在加入书架…"
-                lifecycleScope.launch {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val app = activity?.application ?: return@launch
                     val chapters = toc.mapIndexed { index, item ->
                         Chapter(bookId = 0, index = index, title = item.title, url = item.url)
                     }
-                    val repository = EBookApp.from(requireActivity().application).repository
+                    val repository = EBookApp.from(app).repository
                     repository.addNetworkBook(detail, chapters)
-                    dialog.dismiss()
-                    requireContext().toast("《${detail.name}》已加入书架")
+                    detailDialog?.dismiss()
+                    context?.toast("《${detail.name}》已加入书架")
                 }
             }
         }
@@ -171,6 +181,9 @@ class SearchFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        // 视图销毁时先关闭弹窗，防止 Dialog 的 Window 持有 Activity 造成泄漏
+        detailDialog?.dismiss()
+        detailDialog = null
         super.onDestroyView()
         _binding = null
     }

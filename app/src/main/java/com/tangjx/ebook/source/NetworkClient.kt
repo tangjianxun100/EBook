@@ -18,14 +18,8 @@ data class NetworkResponse(
     val code: Int
 )
 
-/** 执行书源网络请求的客户端。 */
+/** 执行书源网络请求的客户端；底层 OkHttpClient 全应用共享，避免重复创建连接池与线程池。 */
 class NetworkClient {
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
 
     /** 在 IO 线程发起 GET 请求，默认附带移动端 User-Agent，支持书源自定义请求头覆盖。 */
     suspend fun fetch(url: String, headers: Map<String, String> = emptyMap()): NetworkResponse =
@@ -43,7 +37,7 @@ class NetworkClient {
                 }
                 .build()
 
-            client.newCall(request).execute().use { response ->
+            SHARED_CLIENT.newCall(request).execute().use { response ->
                 val bytes = response.body?.bytes() ?: ByteArray(0)
                 NetworkResponse(
                     body = EncodingDetector.decode(bytes),
@@ -52,4 +46,14 @@ class NetworkClient {
                 )
             }
         }
+
+    companion object {
+        /** OkHttp 设计为长生命周期复用，全应用共享单一实例以复用连接池与线程池。 */
+        private val SHARED_CLIENT: OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+    }
 }
